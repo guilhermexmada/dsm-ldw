@@ -1,4 +1,4 @@
-# LDW - Aula 01
+# LDW - Aula 02
 
 ## Backend Express
 
@@ -172,7 +172,7 @@ Seguindo o padrão MVC, vamos usar `src/models` para definir as tabelas do banco
 O padrão é o seguinte:
 
 - `export class Usuario extends Model {}` : representa tabela em uma classe estendida da classe sequelize Model
-- `declare atributo: tipo;` : usa a palavra-chave 'declare' para cada atributo
+  - `declare atributo: tipo;` : usa a palavra-chave 'declare' para cada atributo
 - `Usuario.init()` : método que define as restrições dos atributos:
   - `type` : usa sequelize `DataTypes`
   - `autoIncrement`
@@ -186,3 +186,94 @@ O padrão é o seguinte:
 Uma *migration* é um sistema de versionamento (como o Git) oferecido pelo ORM para a modelagem do banco de dados.
 
 Elas permitem manipular tabelas de modo automatizado e rastreável, seja em ambiente de desenvolvimento ou produção.
+
+Para instalar a ferramenta de linha de comando (CLI): `pnpm add -D sequelize-cli`
+
+A CLI do Sequelize precisa de configurações e credenciais:
+
+- `.sequelizerc` na raiz do `/backend` indica os caminhos absolutos de configurações, models e migrations
+
+  ```
+  const path = require('path');
+
+  module.exports = {
+    'config': path.resolve('src', 'config', 'config.cjs'),
+    'models-path': path.resolve('src', 'models'),
+    'migrations-path': path.resolve('src', 'migrations')
+  };
+  ```
+- `src/config/config.cjs` fornece o `.env` ao CLI, incluindo a condicional do SSL semelhante ao `databate.ts`
+  ```
+  require('dotenv').config();
+
+  const isSSL = process.env.DB_SSL === 'true';
+
+  module.exports = {
+    development: {
+      username: process.env.DB_USER || 'postgres',
+      password: process.env.DB_PASSWORD || 'postgres',
+      database: process.env.DB_NAME || 'postgres',
+      host: process.env.DB_HOST || 'localhost',
+      port: parseInt(process.env.DB_PORT || '5432', 10),
+      dialect: 'postgres',
+      dialectOptions: isSSL
+        ? {
+            ssl: {
+              require: true,
+              rejectUnauthorized: false
+            }
+          }
+        : {}
+    }
+  };
+  ```
+
+Para gerar uma migration pelo terminal: `pnpm sequelize-cli migration:generate --name create-users`
+
+O nome da migration (`--name`) é acompanhado de um "carimbo" de data-hora.
+
+Sua estrutura interna baseia-se em:
+
+- `'use strict'` : modo estrito do JS evita comportamentos considerado inseguros/ambíguos
+- JSDoc (`@type`) : informa o editor de código que o objeto é uma migration sequelize CLI, oferecendo suporte à tipagem e autocompletar
+- `module.exports` : exporta o objeto com as operações da migration
+- `up(queryInterface, Sequelize)` : método que define as alterações que serão aplicadas, como criação de tabelas, colunas e índices
+- `down(queryInterface, Sequelize)` : método que define como desfazer as alterações de `up()`, ou seja, reverte a migration
+- `queryInterface` : parâmetro com métodos para manipular o banco (`createTable`,`dropTable`,`addColumn`, ... )
+- `Sequelize` : parâmetro com os tipos e funções do Sequelize (`INTEGER`,`STRING`,`DATE`,`NOW`, ... )
+
+Para aplicar uma migration: `pnpm sequelize-cli db:migrate`
+
+### Rotas 
+
+As rotas serão adicionadas em `server.ts`:
+
+```
+// Cadastrar novo usuario
+app.post('/api/users', async (req: Request, res: Response) => {
+  try {
+    const { nome, email, senha_hash } = req.body;
+
+    if (!nome || !email || !senha_hash) {
+      return res.status(400).json({ erro: 'nome, email e senha_hash sao obrigatorios.' });
+    }
+
+    const novoUsuario = await User.create({ nome, email, senha_hash });
+    return res.status(201).json(novoUsuario);
+  } catch (error: any) {
+    return res.status(500).json({ erro: 'Erro ao cadastrar usuario.', detalhe: error.message });
+  }
+});
+
+// Listar todos os usuarios
+app.get('/api/users', async (req: Request, res: Response) => {
+  try {
+    const usuarios = await User.findAll({
+      attributes: ['id', 'nome', 'email', 'createdAt']
+    });
+    return res.status(200).json(usuarios);
+  } catch (error: any) {
+    return res.status(500).json({ erro: 'Erro ao listar usuarios.', detalhe: error.message });
+  }
+});
+```
